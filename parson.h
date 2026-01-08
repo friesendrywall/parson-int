@@ -41,6 +41,8 @@ extern "C"
 #define PARSON_VERSION_STRING "1.5.3"
 
 #include <stddef.h>   /* size_t */
+#include <stdint.h>
+#define PARSON_DEFAULT_FLOAT_FORMAT "%.1f"
 
 /* Types and enums */
 typedef struct json_object_t JSON_Object;
@@ -54,7 +56,8 @@ enum json_value_type {
     JSONNumber  = 3,
     JSONObject  = 4,
     JSONArray   = 5,
-    JSONBoolean = 6
+    JSONBoolean = 6,
+    JSONInt64   = 7
 };
 typedef int JSON_Value_Type;
 
@@ -175,7 +178,9 @@ int json_object_dothas_value_of_type(const JSON_Object *object, const char *name
 JSON_Status json_object_set_value(JSON_Object *object, const char *name, JSON_Value *value);
 JSON_Status json_object_set_string(JSON_Object *object, const char *name, const char *string);
 JSON_Status json_object_set_string_with_len(JSON_Object *object, const char *name, const char *string, size_t len);  /* length shouldn't include last null character */
+JSON_Status json_object_set_int(JSON_Object *object, const char *name, int64_t number);
 JSON_Status json_object_set_number(JSON_Object *object, const char *name, double number);
+JSON_Status json_object_set_number_fmt(JSON_Object *object, const char *name, double number, const char * fmt);
 JSON_Status json_object_set_boolean(JSON_Object *object, const char *name, int boolean);
 JSON_Status json_object_set_null(JSON_Object *object, const char *name);
 
@@ -185,6 +190,8 @@ JSON_Status json_object_dotset_value(JSON_Object *object, const char *name, JSON
 JSON_Status json_object_dotset_string(JSON_Object *object, const char *name, const char *string);
 JSON_Status json_object_dotset_string_with_len(JSON_Object *object, const char *name, const char *string, size_t len); /* length shouldn't include last null character */
 JSON_Status json_object_dotset_number(JSON_Object *object, const char *name, double number);
+JSON_Status json_object_dotset_number_fmt(JSON_Object *object, const char *name, double number, const char * fmt);
+JSON_Status json_object_dotset_int(JSON_Object *object, const char *name, int64_t number);
 JSON_Status json_object_dotset_boolean(JSON_Object *object, const char *name, int boolean);
 JSON_Status json_object_dotset_null(JSON_Object *object, const char *name);
 
@@ -232,7 +239,9 @@ JSON_Status json_array_clear(JSON_Array *array);
 JSON_Status json_array_append_value(JSON_Array *array, JSON_Value *value);
 JSON_Status json_array_append_string(JSON_Array *array, const char *string);
 JSON_Status json_array_append_string_with_len(JSON_Array *array, const char *string, size_t len); /* length shouldn't include last null character */
+JSON_Status json_array_append_int(JSON_Array *array, int64_t number);
 JSON_Status json_array_append_number(JSON_Array *array, double number);
+JSON_Status json_array_append_number_fmt(JSON_Array *array, double number, const char *fmt);
 JSON_Status json_array_append_boolean(JSON_Array *array, int boolean);
 JSON_Status json_array_append_null(JSON_Array *array);
 
@@ -255,6 +264,7 @@ JSON_Array  *   json_value_get_array  (const JSON_Value *value);
 const char  *   json_value_get_string (const JSON_Value *value);
 size_t          json_value_get_string_len(const JSON_Value *value); /* doesn't account for last null character */
 double          json_value_get_number (const JSON_Value *value);
+int64_t         json_value_get_int64(const JSON_Value *value);
 int             json_value_get_boolean(const JSON_Value *value);
 JSON_Value  *   json_value_get_parent (const JSON_Value *value);
 

@@ -47,6 +47,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <errno.h>
+#include <stdint.h>
 
 /* Apparently sscanf is not implemented in some "standard" libraries, so don't use it, if you
  * don't have to. */
@@ -121,12 +122,14 @@ typedef union json_value_value {
     JSON_Array  *array;
     int          boolean;
     int          null;
+    int64_t      int64;
 } JSON_Value_Value;
 
 struct json_value_t {
     JSON_Value      *parent;
     JSON_Value_Type  type;
     JSON_Value_Value value;
+    const char * numberFmt;
 };
 
 struct json_object_t {
@@ -1151,6 +1154,7 @@ static int json_serialize_to_buffer_r(const JSON_Value *value, char *buf, int le
     JSON_Object *object = NULL;
     size_t i = 0, count = 0;
     double num = 0.0;
+    int64_t intNum = 0;
     int written = -1, written_total = 0;
     size_t len = 0;
 
@@ -1263,7 +1267,9 @@ static int json_serialize_to_buffer_r(const JSON_Value *value, char *buf, int le
             if (buf != NULL) {
                 num_buf = buf;
             }
-            if (parson_number_serialization_function) {
+            if (value->numberFmt) {
+                written = parson_sprintf(num_buf, value->numberFmt, num);
+            } else if (parson_number_serialization_function) {
                 written = parson_number_serialization_function(num, num_buf);
             } else {
                 const char *float_format = parson_float_format ? parson_float_format : PARSON_DEFAULT_FLOAT_FORMAT;
@@ -1277,9 +1283,23 @@ static int json_serialize_to_buffer_r(const JSON_Value *value, char *buf, int le
             }
             written_total += written;
             return written_total;
+        case JSONInt64:
+          intNum = json_value_get_int64(value);
+          if (buf != NULL) {
+            num_buf = buf;
+          }
+          written = parson_sprintf(num_buf, "%lld", intNum);
+          if (written < 0) {
+            return -1;
+          }
+          if (buf != NULL) {
+            buf += written;
+          }
+          written_total += written;
+          return written_total;
         case JSONNull:
-            APPEND_STRING("null");
-            return written_total;
+          APPEND_STRING("null");
+          return written_total;
         case JSONError:
             return -1;
         default:
@@ -1588,6 +1608,10 @@ double json_value_get_number(const JSON_Value *value) {
     return json_value_get_type(value) == JSONNumber ? value->value.number : 0;
 }
 
+int64_t json_value_get_int64(const JSON_Value *value) {
+    return json_value_get_type(value) == JSONInt64 ? value->value.int64 : 0;
+}
+
 int json_value_get_boolean(const JSON_Value *value) {
     return json_value_get_type(value) == JSONBoolean ? value->value.boolean : -1;
 }
@@ -1681,7 +1705,20 @@ JSON_Value * json_value_init_number(double number) {
     }
     new_value->parent = NULL;
     new_value->type = JSONNumber;
+    new_value->numberFmt = NULL;
     new_value->value.number = number;
+    return new_value;
+}
+
+JSON_Value * json_value_init_int64(int64_t number) {
+    JSON_Value *new_value = NULL;
+    new_value = (JSON_Value*)parson_malloc(sizeof(JSON_Value));
+    if (new_value == NULL) {
+        return NULL;
+    }
+    new_value->parent = NULL;
+    new_value->type = JSONInt64;
+    new_value->value.int64 = number;
     return new_value;
 }
 
@@ -1773,6 +1810,8 @@ JSON_Value * json_value_deep_copy(const JSON_Value *value) {
             return json_value_init_boolean(json_value_get_boolean(value));
         case JSONNumber:
             return json_value_init_number(json_value_get_number(value));
+        case JSONInt64:
+            return json_value_init_int64(json_value_get_int64(value));
         case JSONString:
             temp_string = json_value_get_string_desc(value);
             if (temp_string == NULL) {
@@ -2045,6 +2084,18 @@ JSON_Status json_array_append_string_with_len(JSON_Array *array, const char *str
     return JSONSuccess;
 }
 
+JSON_Status json_array_append_int(JSON_Array *array, int64_t number) {
+    JSON_Value *value = json_value_init_int64(number);
+    if (value == NULL) {
+        return JSONFailure;
+    }
+    if (json_array_append_value(array, value) != JSONSuccess) {
+        json_value_free(value);
+        return JSONFailure;
+    }
+    return JSONSuccess;
+}
+
 JSON_Status json_array_append_number(JSON_Array *array, double number) {
     JSON_Value *value = json_value_init_number(number);
     if (value == NULL) {
@@ -2054,6 +2105,19 @@ JSON_Status json_array_append_number(JSON_Array *array, double number) {
         json_value_free(value);
         return JSONFailure;
     }
+    return JSONSuccess;
+}
+
+JSON_Status json_array_append_number_fmt(JSON_Array *array, double number, const char *fmt) {
+    JSON_Value *value = json_value_init_number(number);
+    if (value == NULL) {
+        return JSONFailure;
+    }
+    if (json_array_append_value(array, value) != JSONSuccess) {
+        json_value_free(value);
+        return JSONFailure;
+    }
+    value->numberFmt = fmt;
     return JSONSuccess;
 }
 
@@ -2142,12 +2206,31 @@ JSON_Status json_object_set_string_with_len(JSON_Object *object, const char *nam
     return status;
 }
 
+JSON_Status json_object_set_int(JSON_Object *object, const char *name, int64_t number) {
+    JSON_Value *value = json_value_init_int64(number);
+    JSON_Status status = json_object_set_value(object, name, value);
+    if (status != JSONSuccess) {
+        json_value_free(value);
+    }
+    return status;
+}
+
 JSON_Status json_object_set_number(JSON_Object *object, const char *name, double number) {
     JSON_Value *value = json_value_init_number(number);
     JSON_Status status = json_object_set_value(object, name, value);
     if (status != JSONSuccess) {
         json_value_free(value);
     }
+    return status;
+}
+
+JSON_Status json_object_set_number_fmt(JSON_Object *object, const char *name, double number, const char *fmt) {
+    JSON_Value *value = json_value_init_number(number);
+    JSON_Status status = json_object_set_value(object, name, value);
+    if (status != JSONSuccess) {
+        json_value_free(value);
+    }
+    value->numberFmt = fmt;
     return status;
 }
 
@@ -2246,6 +2329,31 @@ JSON_Status json_object_dotset_string_with_len(JSON_Object *object, const char *
 
 JSON_Status json_object_dotset_number(JSON_Object *object, const char *name, double number) {
     JSON_Value *value = json_value_init_number(number);
+    if (value == NULL) {
+        return JSONFailure;
+    }
+    if (json_object_dotset_value(object, name, value) != JSONSuccess) {
+        json_value_free(value);
+        return JSONFailure;
+    }
+    return JSONSuccess;
+}
+
+JSON_Status json_object_dotset_number_fmt(JSON_Object *object, const char *name, double number, const char * fmt) {
+    JSON_Value *value = json_value_init_number(number);
+    if (value == NULL) {
+        return JSONFailure;
+    }
+    if (json_object_dotset_value(object, name, value) != JSONSuccess) {
+        json_value_free(value);
+        return JSONFailure;
+    }
+    value->numberFmt = fmt;
+    return JSONSuccess;
+}
+
+JSON_Status json_object_dotset_int(JSON_Object *object, const char *name, int64_t number) {
+    JSON_Value *value = json_value_init_int64(number);
     if (value == NULL) {
         return JSONFailure;
     }
@@ -2360,7 +2468,7 @@ JSON_Status json_validate(const JSON_Value *schema, const JSON_Value *value) {
                 }
             }
             return JSONSuccess;
-        case JSONString: case JSONNumber: case JSONBoolean: case JSONNull:
+        case JSONString: case JSONNumber: case JSONInt64: case JSONBoolean: case JSONNull:
             return JSONSuccess; /* equality already tested before switch */
         case JSONError: default:
             return JSONFailure;
@@ -2423,6 +2531,8 @@ int json_value_equals(const JSON_Value *a, const JSON_Value *b) {
             return json_value_get_boolean(a) == json_value_get_boolean(b);
         case JSONNumber:
             return fabs(json_value_get_number(a) - json_value_get_number(b)) < 0.000001; /* EPSILON */
+        case JSONInt64:
+            return json_value_get_int64(a) == json_value_get_int64(b);
         case JSONError:
             return PARSON_TRUE;
         case JSONNull:
