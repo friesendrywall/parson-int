@@ -298,7 +298,8 @@ static int parson_sprintf(char * s, const char * format, ...) {
         #pragma clang diagnostic push
         #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     #endif
-        result = vsprintf(s, format, args);
+        result = vsnprintf(s, PARSON_NUM_BUF_SIZE, format, args);
+        result = result < PARSON_NUM_BUF_SIZE? result : PARSON_NUM_BUF_SIZE;
     #if defined(__APPLE__) && defined(__clang__)
         #pragma clang diagnostic pop
     #endif

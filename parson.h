@@ -42,7 +42,9 @@ extern "C"
 
 #include <stddef.h>   /* size_t */
 #include <stdint.h>
-#define PARSON_DEFAULT_FLOAT_FORMAT "%.1f"
+#ifdef USE_PARSON_CONFIG
+#include "parson_config.h"
+#endif
 
 /* Types and enums */
 typedef struct json_object_t JSON_Object;
